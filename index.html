@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenClaw 会话可视化工具</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+      :root {
+        --bg-color: #f5f7fa;
+        --sidebar-bg: #2c3e50;
+        --sidebar-text: #ecf0f1;
+        --chat-bg: #ffffff;
+        --user-msg: #dcf8c6;
+        --assistant-msg: #f1f0f0;
+        --tool-call: #e8f4f8;
+        --tool-result: #fdf6e3;
+        --thinking-bg: #fafafa;
+        --text-color: #333;
+      }
+
+      body {
+        margin: 0;
+        padding: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        display: flex;
+        height: 100vh;
+        background-color: var(--bg-color);
+        color: var(--text-color);
+        overflow: hidden;
+      }
+
+      #sidebar {
+        width: 300px;
+        background-color: var(--sidebar-bg);
+        color: var(--sidebar-text);
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+        flex-shrink: 0;
+      }
+
+      .sidebar-header {
+        padding: 20px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .file-input-btn {
+        display: block;
+        width: 100%;
+        padding: 10px;
+        box-sizing: border-box;
+        background-color: #3498db;
+        color: white;
+        text-align: center;
+        border-radius: 5px;
+        cursor: pointer;
+        font-weight: bold;
+      }
+
+      #fileList {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+
+      .date-header {
+        background-color: rgba(0, 0, 0, 0.2);
+        color: #ecf0f1;
+        padding: 8px 15px;
+        font-size: 12px;
+        font-weight: bold;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        backdrop-filter: blur(5px);
+      }
+
+      .file-item {
+        padding: 15px 20px;
+        cursor: pointer;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        word-break: break-all;
+        font-size: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .file-item:hover { background-color: rgba(255, 255, 255, 0.1); }
+      .file-item.active {
+        background-color: rgba(52, 152, 219, 0.25);
+        border-left: 4px solid #3498db;
+        padding-left: 16px;
+      }
+
+      .file-time { font-size: 11px; color: #bdc3c7; }
+
+      #main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        position: relative;
+      }
+
+      #chatHeader {
+        padding: 20px;
+        background-color: #fff;
+        border-bottom: 1px solid #ddd;
+        font-weight: bold;
+        font-size: 18px;
+        flex-shrink: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      #chatBox {
+        flex: 1;
+        padding: 20px;
+        overflow-y: auto;
+        overflow-x: hidden; /* 防止横向撑开 ⚡ */
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        scroll-behavior: smooth;
+      }
+
+      .message-row { display: flex; width: 100%; }
+      .message-row.user { justify-content: flex-end; }
+      .message-row.assistant { justify-content: flex-start; }
+
+      .message-bubble {
+        max-width: 85%;
+        padding: 12px 18px;
+        border-radius: 8px;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+        line-height: 1.6;
+        word-wrap: break-word; /* 强制换行防止顶开 ⚡ */
+        overflow-wrap: break-word;
+        min-width: 0; /* 让 flex 子元素能收缩 */
+      }
+
+      .user .message-bubble { background-color: var(--user-msg); border-top-right-radius: 0; }
+      .assistant .message-bubble { background-color: var(--assistant-msg); border-top-left-radius: 0; }
+
+      /* 防止代码块顶开页面 */
+      .md-content pre {
+        background: #2d2d2d;
+        color: #ccc;
+        padding: 12px;
+        border-radius: 5px;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+      
+      .md-content img { max-width: 100%; height: auto; }
+
+      .thinking-box {
+        background-color: var(--thinking-bg);
+        border-left: 3px solid #ccc;
+        padding: 10px;
+        margin-bottom: 12px;
+        border-radius: 4px;
+        font-size: 0.95em;
+      }
+
+      .tool-call-box { background-color: var(--tool-call); border: 1px solid #bce8f1; padding: 10px; border-radius: 5px; font-family: monospace; font-size: 13px; margin-top: 10px; max-height: 300px; overflow-y: auto; overflow-x: auto; word-break: break-all; }
+      .tool-call-box pre { white-space: pre-wrap; word-break: break-all; margin: 0; }
+      .tool-result-box { background-color: var(--tool-result); border: 1px solid #faebcc; padding: 10px; border-radius: 5px; font-family: monospace; font-size: 13px; margin-top: 10px; max-height: 400px; overflow-y: auto; overflow-x: auto; }
+      .tool-result-box pre { white-space: pre-wrap; word-break: break-all; margin: 0; }
+
+      .role-label { font-size: 12px; color: #888; margin-bottom: 5px; font-weight: bold; }
+      
+      /* 元数据样式 ⚡ */
+      .meta-data {
+        font-size: 11px;
+        color: #999;
+        margin-top: 10px;
+        padding-top: 6px;
+        border-top: 1px dashed rgba(0, 0, 0, 0.1);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: flex-end;
+      }
+      .meta-item { background: rgba(0, 0, 0, 0.04); padding: 2px 6px; border-radius: 4px; }
+
+      .empty-state { margin: auto; color: #888; text-align: center; }
+
+      .loading-overlay {
+        position: absolute;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(255,255,255,0.7);
+        display: flex; align-items: center; justify-content: center;
+        z-index: 100; display: none;
+      }
+
+      /* 右下角悬浮按钮 ⚡ */
+      .scroll-buttons {
+        position: absolute;
+        bottom: 30px;
+        right: 30px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        z-index: 100;
+      }
+      .scroll-btn {
+        width: 40px; height: 40px; border-radius: 50%; border: none;
+        background-color: #3498db; color: white; font-size: 18px;
+        cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        opacity: 0.6; transition: all 0.3s ease;
+        display: flex; align-items: center; justify-content: center;
+        outline: none;
+      }
+      .scroll-btn:hover { opacity: 1; transform: scale(1.1); }
+    </style>
+  </head>
+  <body>
+    <div id="sidebar">
+      <div class="sidebar-header"><div class="file-input-btn" id="refreshBtn">刷新会话列表</div></div>
+      <ul id="fileList"></ul>
+    </div>
+
+    <div id="main">
+      <div id="chatHeader">请选择左侧会话</div>
+      <div id="chatBox">
+        <div class="empty-state"><h3>OpenClaw Session UI</h3><p>就绪</p></div>
+      </div>
+      <div id="loading" class="loading-overlay">正在读取文件内容...</div>
+      
+      <div class="scroll-buttons" id="scrollButtons" style="display: none">
+        <button class="scroll-btn" id="scrollTopBtn" title="回到顶部">▲</button>
+        <button class="scroll-btn" id="scrollBottomBtn" title="回到底部">▼</button>
+      </div>
+    </div>
+
+    <script>
+      const fileList = document.getElementById("fileList");
+      const chatBox = document.getElementById("chatBox");
+      const chatHeader = document.getElementById("chatHeader");
+      const loading = document.getElementById("loading");
+      const refreshBtn = document.getElementById("refreshBtn");
+      const scrollButtons = document.getElementById("scrollButtons");
+      const scrollTopBtn = document.getElementById("scrollTopBtn");
+      const scrollBottomBtn = document.getElementById("scrollBottomBtn");
+
+      refreshBtn.onclick = loadFiles;
+      scrollTopBtn.onclick = () => chatBox.scrollTo({ top: 0, behavior: "smooth" });
+      scrollBottomBtn.onclick = () => chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: "smooth" });
+
+      async function loadFiles() {
+        fileList.innerHTML = '<li style="padding: 20px;">加载中...</li>';
+        try {
+          const res = await fetch(`/api/files${window.location.search}`);
+          const files = await res.json();
+          fileList.innerHTML = "";
+          const groups = {};
+          files.forEach(f => {
+            const d = new Date(f.timestamp);
+            const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            if (!groups[date]) groups[date] = [];
+            groups[date].push(f);
+          });
+          Object.keys(groups).sort((a, b) => b.localeCompare(a)).forEach(date => {
+            const header = document.createElement("div");
+            header.className = "date-header";
+            header.textContent = date;
+            fileList.appendChild(header);
+            
+            // ⚡ 修复：按日期分组后，组内按时间从小到大排序（顺序排列）
+            groups[date].sort((a, b) => a.timestamp - b.timestamp).forEach(file => {
+              const li = document.createElement("li");
+              li.className = "file-item";
+              const timeStr = new Date(file.timestamp).toTimeString().split(' ')[0]; // 获取 24 小时制时间
+              li.innerHTML = `
+                <span style="font-weight: 500;">${file.name}</span>
+                <span class="file-time">${timeStr} (${(file.size/1024).toFixed(1)} KB)</span>
+              `;
+              li.onclick = () => {
+                document.querySelectorAll(".file-item").forEach(el => el.classList.remove("active"));
+                li.classList.add("active");
+                fetchFileContent(file.name);
+              };
+              fileList.appendChild(li);
+            });
+          });
+        } catch (e) { fileList.innerHTML = '<li style="color:red">加载失败</li>'; }
+      }
+
+      async function fetchFileContent(fileName) {
+        loading.style.display = "flex";
+        // ⚡ 1. 先滑到顶部（清空前或切换时）
+        chatBox.scrollTo({ top: 0, behavior: "instant" });
+        try {
+          const res = await fetch(`/api/file/content${window.location.search}&name=${encodeURIComponent(fileName)}`);
+          const data = await res.json();
+          renderChat(data.name, data.content);
+        } catch (e) { alert("文件读取失败"); } finally { loading.style.display = "none"; }
+      }
+
+      function renderChat(name, content) {
+        chatHeader.textContent = name;
+        chatBox.innerHTML = "";
+        scrollButtons.style.display = "flex";
+
+        const lines = content.split("\n").filter(l => l.trim());
+        const nodes = {};
+        lines.forEach(l => { try { const d = JSON.parse(l); if (d.id) nodes[d.id] = d; } catch(e){} });
+        
+        const leaves = Object.values(nodes).filter(n => !Object.values(nodes).some(p => p.parentId === n.id));
+        if (!leaves.length) return;
+
+        leaves.sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp));
+        let path = [], curr = leaves[0];
+        while(curr) { path.push(curr); curr = nodes[curr.parentId]; }
+        path.reverse();
+
+        path.forEach(node => {
+          if (node.type !== "message" || !node.message) return;
+          const msg = node.message;
+          const row = document.createElement("div");
+          row.className = `message-row ${msg.role === "toolResult" ? "assistant" : msg.role}`;
+          
+          let html = `<div class="message-bubble"><div class="role-label">${msg.role}</div>`;
+          if (msg.role === "toolResult") {
+            const txt = (msg.content && msg.content[0] && msg.content[0].text) || "No content";
+            html += `<div class="tool-result-box"><strong>Result (${msg.toolName}):</strong><pre>${escapeHtml(txt)}</pre></div>`;
+          } else if (msg.content) {
+            msg.content.forEach(c => {
+              if (c.type === "thinking" || c.type === "reasoning") {
+                html += `<details class="thinking-box"><summary>🧠 思考过程</summary><div class="md-content">${marked.parse(c.text || c.thinking || "")}</div></details>`;
+              } else if (c.type === "text") {
+                html += `<div class="md-content">${marked.parse(c.text)}</div>`;
+              } else if (c.type === "toolCall") {
+                html += `<div class="tool-call-box"><strong>Tool Call: ${c.name}</strong><pre>${escapeHtml(typeof c.arguments === 'object' ? JSON.stringify(c.arguments,null,2) : c.arguments)}</pre></div>`;
+              }
+            });
+          }
+
+          // ⚡ 元数据（Token, Stop Reason, Cost）
+          let metaItems = [];
+          const usage = msg.usage || node.usage;
+          if (msg.model || node.model) metaItems.push(`⚙️ ${msg.model || node.model}`);
+          if (msg.stopReason || node.stopReason) metaItems.push(`🛑 ${msg.stopReason || node.stopReason}`);
+          if (usage) {
+            if (usage.totalTokens) metaItems.push(`📊 ${usage.totalTokens} tks`);
+            if (usage.cost && usage.cost.total > 0) metaItems.push(`💰 $${Number(usage.cost.total).toFixed(6)}`);
+          }
+          if (metaItems.length > 0) {
+            html += `<div class="meta-data">${metaItems.map(item => `<span class="meta-item">${escapeHtml(item)}</span>`).join('')}</div>`;
+          }
+
+          html += "</div>";
+          row.innerHTML = html;
+          chatBox.appendChild(row);
+        });
+
+        // ⚡ 2. 渲染完成后默认停留在顶部，不自动滑到底部（除非手动点）
+        chatBox.scrollTo({ top: 0, behavior: "instant" });
+      }
+
+      function escapeHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+      loadFiles();
+    </script>
+  </body>
+</html>

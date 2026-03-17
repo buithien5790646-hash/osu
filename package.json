@@ -1,0 +1,22 @@
+{
+  "name": "openclaw-session-ui",
+  "version": "1.0.0",
+  "description": "CLI to visualize OpenClaw session logs",
+  "bin": {
+    "osu": "./bin/cli.js"
+  },
+  "scripts": {
+    "start": "node bin/cli.js"
+  },
+  "keywords": [
+    "openclaw",
+    "visualization",
+    "cli"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.18.2",
+    "open": "^8.4.2"
+  }
+}
