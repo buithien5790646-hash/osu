@@ -19,15 +19,21 @@
 
 ## 🚀 快速开始
 
-### 1. 启动服务
-在包含 OpenClaw 会话日志的目录下运行（或者直接在 `osu` 目录下指定目录启动）：
+### 1. 安装 (Global Installation)
 
 ```bash
-cd ~/osu
-node bin/cli.js
+npm install -g openclaw-session-ui
 ```
 
-### 2. 安全访问
+### 2. 在任意目录下启动 (Usage)
+
+进入存有 OpenClaw 会话日志（`.jsonl`）的目录，直接运行：
+
+```bash
+osu
+```
+
+### 3. 安全访问 (Secure Access)
 由于服务强制绑定在 `127.0.0.1`，建议通过 SSH 隧道访问：
 
 1. **在本地终端建立隧道**：
